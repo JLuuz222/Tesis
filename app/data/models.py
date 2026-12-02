@@ -14,6 +14,7 @@ Paso 0.1: Rol.
 Paso 0.2: Departamento, Puesto, Usuario, Auditoria y Parametro.
 Paso 1.1: EstadoTarea, Prioridad, Tarea, Asignacion e HistorialTarea.
 Paso 1.2: Comentario.
+Paso 1.4: Etiqueta (y la tabla intermedia tarea_etiqueta).
 """
 from datetime import date, datetime
 
@@ -199,8 +200,45 @@ class Prioridad(db.Model):
     nivel: db.Mapped[int] = db.mapped_column(unique=True)
     color: db.Mapped[str] = db.mapped_column(db.String(20))
 
+    # Nivel de "Alta" en los datos que carga der_v3.sql. HU14 pide que estas
+    # tareas se destaquen en todas las vistas.
+    NIVEL_ALTA = 3
+
+    @property
+    def es_alta(self) -> bool:
+        return self.nivel >= self.NIVEL_ALTA
+
     def __repr__(self) -> str:
         return f"<Prioridad {self.nombre}>"
+
+
+# Tabla intermedia de la relación muchos a muchos tarea <-> etiqueta: una
+# tarea tiene varias etiquetas y una etiqueta está en varias tareas. No tiene
+# datos propios (solo los dos ids), por eso no es una clase: es un db.Table.
+tarea_etiqueta = db.Table(
+    "tarea_etiqueta",
+    db.Column("id_tarea", db.Integer, ForeignKey("tarea.id_tarea"), primary_key=True),
+    db.Column("id_etiqueta", db.Integer, ForeignKey("etiqueta.id_etiqueta"), primary_key=True),
+)
+
+
+class Etiqueta(db.Model):
+    """Etiqueta personalizada (HU22): "urgente", "en espera", "Compras + Marketing"...
+
+    Son de todo el sistema: cualquier área puede usarlas.
+    """
+
+    __tablename__ = "etiqueta"
+
+    id_etiqueta: db.Mapped[int] = db.mapped_column(primary_key=True)
+    nombre: db.Mapped[str] = db.mapped_column(db.String(50), unique=True)
+    color: db.Mapped[str] = db.mapped_column(db.String(20), default="gris")
+    id_usuario_creador: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+
+    creador: db.Mapped["Usuario"] = db.relationship()
+
+    def __repr__(self) -> str:
+        return f"<Etiqueta {self.nombre}>"
 
 
 class Tarea(db.Model):
@@ -248,6 +286,11 @@ class Tarea(db.Model):
         order_by=lambda: HistorialTarea.id_historial, viewonly=True)
     comentarios: db.Mapped[list["Comentario"]] = db.relationship(
         order_by=lambda: Comentario.id_comentario, viewonly=True)
+    # secondary: la relación pasa por la tabla intermedia tarea_etiqueta.
+    # Al hacer tarea.etiquetas = [a, b], SQLAlchemy inserta y borra las filas
+    # de tarea_etiqueta que hagan falta.
+    etiquetas: db.Mapped[list["Etiqueta"]] = db.relationship(
+        secondary=tarea_etiqueta, order_by=lambda: Etiqueta.nombre)
 
     @property
     def responsable(self) -> "Usuario | None":

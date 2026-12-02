@@ -12,7 +12,7 @@ la capa de negocio.
 """
 from flask_wtf import FlaskForm
 from wtforms import (BooleanField, DateField, DateTimeLocalField, EmailField, PasswordField,
-                     SelectField, StringField, SubmitField, TextAreaField)
+                     SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField)
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional
 
 
@@ -123,6 +123,9 @@ class TareaForm(FlaskForm):
     fecha_vencimiento = DateTimeLocalField(
         "Vence", format="%Y-%m-%dT%H:%M",
         validators=[DataRequired("Ingresá la fecha y hora de vencimiento.")])
+    # Varias etiquetas a la vez: el navegador manda un valor por cada casilla
+    # tildada y SelectMultipleField los junta en una lista de enteros.
+    ids_etiquetas = SelectMultipleField("Etiquetas", coerce=int, validate_choice=False)
     enviar = SubmitField("Crear tarea")
 
 
@@ -141,3 +144,11 @@ class ComentarioForm(FlaskForm):
                                       Length(max=1000, message="El comentario admite hasta 1000 caracteres.")],
                           render_kw={"rows": 3})
     enviar = SubmitField("Comentar")
+
+
+class EtiquetaForm(FlaskForm):
+    nombre = StringField("Nombre", filters=[_sin_espacios],
+                         validators=[DataRequired("Ingresá el nombre."), Length(max=50)])
+    # validate_choice=False: el color lo controla etiqueta_service (mensaje en español).
+    color = SelectField("Color", validate_choice=False)
+    enviar = SubmitField("Guardar")

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_formulario.html" import campo %}
+
+{% block title %}Editar etiqueta · Pintegral{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Editar etiqueta <span class="badge rounded-pill text-bg-{{ etiqueta.color|color_bootstrap }}">{{ etiqueta.nombre }}</span></h1>
+<form method="post" novalidate class="card card-body" style="max-width: 28rem;">
+    {{ form.hidden_tag() }}
+    {{ campo(form.nombre, "") }}
+    {{ campo(form.color, "") }}
+    <div class="d-flex gap-2">
+        {{ form.enviar(class="btn btn-primary") }}
+        <a class="btn btn-outline-secondary" href="{{ url_for('etiquetas.lista') }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

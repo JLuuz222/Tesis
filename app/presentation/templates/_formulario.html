@@ -30,6 +30,28 @@
 </div>
 {% endmacro %}
 
+{# Lista de casillas para un SelectMultipleField (por ejemplo, las etiquetas
+   de una tarea): una casilla por opción, tildadas las que ya están elegidas.
+   color_de: diccionario opcional {valor: color} para mostrar cada opción como
+   una etiqueta de color. #}
+{% macro casillas(field, ancho="col-12", color_de={}) %}
+<div class="{{ ancho }} mb-3">
+    <div class="form-label">{{ field.label.text }}</div>
+    {% for valor, texto in field.choices %}
+        <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" name="{{ field.name }}" value="{{ valor }}"
+                   id="{{ field.name }}-{{ valor }}" {% if field.data and valor in field.data %}checked{% endif %}>
+            <label class="form-check-label" for="{{ field.name }}-{{ valor }}">
+                {% if color_de %}<span class="badge rounded-pill text-bg-{{ color_de[valor]|color_bootstrap }}">{{ texto }}</span>
+                {% else %}{{ texto }}{% endif %}
+            </label>
+        </div>
+    {% else %}
+        <div class="form-text">{{ field.description or 'No hay opciones cargadas.' }}</div>
+    {% endfor %}
+</div>
+{% endmacro %}
+
 {# Botón que envía un POST con su token CSRF. confirmar: texto de la
    pregunta "¿Seguro?" que muestra el navegador antes de enviar. #}
 {% macro boton_post(url, texto, clase="btn-outline-secondary", confirmar=None, campos={}) %}

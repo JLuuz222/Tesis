@@ -15,6 +15,8 @@ COLORES_BOOTSTRAP = {
     "rojo": "danger",
     "amarillo": "warning",
     "naranja": "warning",
+    "celeste": "info",
+    "negro": "dark",
 }
 
 

@@ -23,7 +23,8 @@
 </div>
 <p class="mt-3">
     {% if tareas_abiertas %}
-        Tenés <strong>{{ tareas_abiertas }}</strong> {{ 'tarea' if tareas_abiertas == 1 else 'tareas' }} sin terminar.
+        Tenés <strong>{{ tareas_abiertas }}</strong> {{ 'tarea' if tareas_abiertas == 1 else 'tareas' }} sin terminar{% if tareas_alta %},
+        <span class="text-danger fw-semibold">⚠ {{ tareas_alta }} de prioridad alta</span>{% endif %}.
     {% else %}
         No tenés tareas pendientes.
     {% endif %}

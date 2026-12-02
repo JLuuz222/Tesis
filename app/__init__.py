@@ -40,6 +40,7 @@ def create_app(config_class: type = Config) -> Flask:
     from app.presentation.routes.areas import areas_bp
     from app.presentation.routes.auth import auth_bp
     from app.presentation.routes.errores import errores_bp
+    from app.presentation.routes.etiquetas import etiquetas_bp
     from app.presentation.routes.main import main_bp
     from app.presentation.routes.tareas import tareas_bp
     from app.presentation.routes.usuarios import usuarios_bp
@@ -49,6 +50,7 @@ def create_app(config_class: type = Config) -> Flask:
     app.register_blueprint(usuarios_bp)
     app.register_blueprint(areas_bp)
     app.register_blueprint(tareas_bp)
+    app.register_blueprint(etiquetas_bp)
 
     # Hace disponibles las constantes de roles en todas las plantillas:
     # {% if current_user.tiene_rol(roles.ADMINISTRADOR) %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_formulario.html" import campo %}
+{% from "_formulario.html" import campo, casillas %}
 
 {# La misma plantilla sirve para el alta y para la modificación: si recibe
    una tarea, es una modificación. #}
@@ -23,6 +23,7 @@
         {{ campo(form.id_responsable, "col-md-5") }}
         {{ campo(form.id_prioridad, "col-md-3") }}
         {{ campo(form.fecha_vencimiento, "col-md-4") }}
+        {{ casillas(form.ids_etiquetas, color_de=form.colores_etiqueta) }}
     </div>
     <div class="d-flex gap-2">
         {{ form.enviar(class="btn btn-primary") }}

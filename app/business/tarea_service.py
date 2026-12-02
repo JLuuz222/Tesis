@@ -5,21 +5,25 @@ Paso 1.1: alta de una tarea con su responsable (HU01) y el listado de las
 tareas que cada usuario puede ver.
 Paso 1.2: detalle, modificación (incluido el cambio de responsable), cambio
 de estado con historial (HU03) y comentarios.
+Paso 1.3: vistas "Mis tareas" y "Tareas del área" con filtros y orden (HU04,
+HU19) y reasignación directa desde la lista.
+Paso 1.4: etiquetas en el alta, la modificación y los filtros (HU22).
 
 Igual que en usuario_service, cada función recibe el "actor" (current_user)
 para controlar permisos y dejarlo registrado. Los permisos están en
 permisos.py; acá solo se usan.
 """
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.business import auditoria_service, estados_tarea, permisos, roles, validaciones_usuario as v
+from app.business import (auditoria_service, estados_tarea, etiqueta_service, permisos, roles,
+                          validaciones_usuario as v)
 from app.business.validaciones_usuario import ErrorDeValidacion
-from app.data.models import (Asignacion, Comentario, Departamento, EstadoTarea, HistorialTarea,
-                             Prioridad, Tarea, Usuario)
+from app.data.models import (Asignacion, Comentario, Departamento, EstadoTarea, Etiqueta,
+                             HistorialTarea, Prioridad, Tarea, Usuario)
 from app.extensions import db
 
 
@@ -31,6 +35,10 @@ class DatosTarea:
     fecha_vencimiento: datetime | None
     id_responsable: int
     descripcion: str | None = None
+    # field(default_factory=list): cada DatosTarea tiene su PROPIA lista vacía.
+    # (Escribir "= []" haría que todos compartan la misma lista: un error
+    # clásico de Python con valores por defecto mutables.)
+    ids_etiquetas: list[int] = field(default_factory=list)
 
 
 # --- Catálogos y opciones de los formularios ------------------------------------
@@ -76,49 +84,122 @@ def responsables_del_area(id_departamento: int) -> list[Usuario]:
 
 # --- Consultas ------------------------------------------------------------------
 
-def _consulta_visibles(actor):
-    """SELECT de las tareas que el actor puede ver (sin las archivadas).
+@dataclass
+class FiltroTareas:
+    """Lo que el usuario eligió en la pantalla de tareas (todo opcional).
 
-    * Administrador: todas.
-    * Jefe o empleado con permiso: las de su área, más las que tenga asignadas
-      en otra área.
-    * Resto: solo las que tiene asignadas.
+    vista: "mias" (las que tengo asignadas) o "area" (todas las del área).
+    estado: "abiertas" (sin terminar), "todas" o el id de un estado.
+    vencimiento: "" (cualquiera), "vencidas", "hoy" o "semana" (próximos 7 días).
+    orden: "vencimiento" o "prioridad".
     """
-    consulta = (select(Tarea)
+    vista: str = "mias"
+    id_departamento: int | None = None
+    id_responsable: int | None = None
+    estado: str = "abiertas"
+    id_prioridad: int | None = None
+    id_etiqueta: int | None = None
+    vencimiento: str = ""
+    orden: str = "vencimiento"
+
+
+def vista_inicial(actor) -> str:
+    """Quien gestiona arranca viendo el área; el resto, sus propias tareas."""
+    return "area" if permisos.puede_crear_tareas(actor) else "mias"
+
+
+def area_de_la_vista(actor, id_departamento: int | None) -> int | None:
+    """Qué área muestra la pestaña "Tareas del área".
+
+    El Administrador elige (None = todas las áreas). El resto ve SIEMPRE la
+    suya, aunque pida otra en la URL.
+    """
+    if actor.tiene_rol(roles.ADMINISTRADOR):
+        return id_departamento
+    return actor.id_departamento
+
+
+def listar(actor, filtro: FiltroTareas) -> list[Tarea]:
+    """Tareas de la vista elegida, con los filtros y el orden aplicados (HU04).
+
+    Cada filtro que viene vacío simplemente no se aplica: la consulta se va
+    armando de a partes, agregando un .where() por cada filtro elegido.
+    """
+    consulta = (select(Tarea).join(Tarea.estado).join(Tarea.prioridad)
                 .where(Tarea.archivada.is_(False))
                 # selectinload trae los responsables de todas las tareas en UNA
                 # consulta extra, en vez de una consulta por cada fila.
-                .options(selectinload(Tarea.asignacion_activa)))
-    if actor.tiene_rol(roles.ADMINISTRADOR):
-        return consulta
+                .options(selectinload(Tarea.asignacion_activa), selectinload(Tarea.etiquetas)))
 
-    # Subconsulta: ids de las tareas cuyo responsable actual es el actor.
-    mias = select(Asignacion.id_tarea).where(Asignacion.id_usuario == actor.id_usuario,
-                                             Asignacion.activa.is_(True))
-    if permisos.gestiona_tareas_del_area(actor, actor.id_departamento):
-        return consulta.where(or_(Tarea.id_departamento == actor.id_departamento,
-                                  Tarea.id_tarea.in_(mias)))
-    return consulta.where(Tarea.id_tarea.in_(mias))
+    # Subconsulta: ids de las tareas cuyo responsable actual es "quien".
+    def asignadas_a(id_usuario):
+        return select(Asignacion.id_tarea).where(Asignacion.id_usuario == id_usuario,
+                                                 Asignacion.activa.is_(True))
+
+    if filtro.vista == "area":
+        area = area_de_la_vista(actor, filtro.id_departamento)
+        if area is not None:
+            consulta = consulta.where(Tarea.id_departamento == area)
+        if filtro.id_responsable:
+            consulta = consulta.where(Tarea.id_tarea.in_(asignadas_a(filtro.id_responsable)))
+    else:
+        consulta = consulta.where(Tarea.id_tarea.in_(asignadas_a(actor.id_usuario)))
+
+    if filtro.estado == "abiertas":
+        consulta = consulta.where(EstadoTarea.es_final.is_(False))
+    elif filtro.estado.isdigit():
+        consulta = consulta.where(Tarea.id_estado == int(filtro.estado))
+
+    if filtro.id_prioridad:
+        consulta = consulta.where(Tarea.id_prioridad == filtro.id_prioridad)
+
+    # HU22, criterio 3: filtrar por etiqueta. any() = "que tenga al menos una
+    # etiqueta con ese id" (SQLAlchemy lo traduce a un EXISTS).
+    if filtro.id_etiqueta:
+        consulta = consulta.where(Tarea.etiquetas.any(Etiqueta.id_etiqueta == filtro.id_etiqueta))
+
+    ahora = datetime.now()
+    if filtro.vencimiento == "vencidas":
+        consulta = consulta.where(Tarea.fecha_vencimiento < ahora, EstadoTarea.es_final.is_(False))
+    elif filtro.vencimiento == "hoy":
+        fin_del_dia = ahora.replace(hour=23, minute=59, second=59)
+        consulta = consulta.where(Tarea.fecha_vencimiento.between(ahora, fin_del_dia))
+    elif filtro.vencimiento == "semana":
+        consulta = consulta.where(Tarea.fecha_vencimiento.between(ahora, ahora + timedelta(days=7)))
+
+    # HU04, criterio 2: ordenar por vencimiento o por prioridad. Siempre van
+    # primero las que siguen abiertas; .desc() = de mayor a menor.
+    if filtro.orden == "prioridad":
+        orden = [EstadoTarea.es_final, Prioridad.nivel.desc(), Tarea.fecha_vencimiento]
+    else:
+        orden = [EstadoTarea.es_final, Tarea.fecha_vencimiento, Prioridad.nivel.desc()]
+    return list(db.session.scalars(consulta.order_by(*orden)))
 
 
-def listar(actor) -> list[Tarea]:
-    """Tareas visibles: primero las que siguen abiertas, por vencimiento.
+def estados() -> list[EstadoTarea]:
+    return list(db.session.scalars(select(EstadoTarea).order_by(EstadoTarea.orden)))
 
-    Los filtros (por estado, empleado, etiqueta) llegan en el paso 1.3.
+
+def personas_del_area(id_departamento: int) -> list[Usuario]:
+    """Todas las personas del área, activas o no (para filtrar por responsable:
+    una persona dada de baja puede seguir teniendo tareas a su nombre)."""
+    return list(db.session.scalars(
+        select(Usuario).where(Usuario.id_departamento == id_departamento)
+        .order_by(Usuario.activo.desc(), Usuario.apellido, Usuario.nombre)))
+
+
+def contar_abiertas_de(usuario, solo_alta: bool = False) -> int:
+    """Cuántas tareas sin terminar tiene asignadas el usuario (para el inicio).
+
+    solo_alta=True: cuenta solo las de prioridad Alta (HU14).
     """
-    consulta = (_consulta_visibles(actor)
-                .join(Tarea.estado)
-                .order_by(EstadoTarea.es_final, Tarea.fecha_vencimiento))
-    return list(db.session.scalars(consulta))
-
-
-def contar_abiertas_de(usuario) -> int:
-    """Cuántas tareas sin terminar tiene asignadas el usuario (para el inicio)."""
     # COUNT en la base: no hace falta traer las tareas para contarlas.
     consulta = (select(func.count(Tarea.id_tarea)).select_from(Tarea).join(Tarea.estado)
                 .join(Asignacion, Asignacion.id_tarea == Tarea.id_tarea)
                 .where(Asignacion.id_usuario == usuario.id_usuario, Asignacion.activa.is_(True),
                        EstadoTarea.es_final.is_(False), Tarea.archivada.is_(False)))
+    if solo_alta:
+        consulta = consulta.join(Tarea.prioridad).where(Prioridad.nivel == Prioridad.NIVEL_ALTA)
     return db.session.scalar(consulta)
 
 
@@ -133,6 +214,7 @@ def _validar_campos(datos: DatosTarea) -> dict:
         "titulo": v.texto_obligatorio(datos.titulo, "El título", 200),
         "descripcion": v.texto_opcional(datos.descripcion, "La descripción", 5000),
         "prioridad": prioridad,
+        "etiquetas": etiqueta_service.por_ids(datos.ids_etiquetas),
     }
 
 
@@ -215,7 +297,7 @@ def puede_modificar(actor, tarea: Tarea) -> bool:
 # --- Modificación -------------------------------------------------------------------
 
 def modificar(actor, tarea: Tarea, datos: DatosTarea, ip: str | None = None) -> Tarea:
-    """Cambia título, descripción, prioridad, vencimiento y/o responsable."""
+    """Cambia título, descripción, prioridad, etiquetas, vencimiento y/o responsable."""
     permisos.exigir(permisos.gestiona_tareas_del_area(actor, tarea.id_departamento))
     if tarea.estado.es_final:
         raise ErrorDeValidacion(
@@ -230,14 +312,20 @@ def modificar(actor, tarea: Tarea, datos: DatosTarea, ip: str | None = None) -> 
     if not _mismo_minuto(datos.fecha_vencimiento, tarea.fecha_vencimiento):
         limpio["fecha_vencimiento"] = _validar_vencimiento(datos.fecha_vencimiento)
 
-    responsable = _validar_responsable(datos.id_responsable)
-    if responsable.id_departamento != tarea.id_departamento:
-        raise ErrorDeValidacion(
-            f"El responsable tiene que ser del área {tarea.departamento.nombre}.")
+    responsable = _validar_responsable_del_area(tarea, datos.id_responsable)
 
     # Recién acá, con TODAS las validaciones pasadas, se toca la tarea: si algo
     # fallaba antes, la tarea quedaba exactamente como estaba.
-    cambios = [campo for campo, valor in limpio.items() if getattr(tarea, campo) != valor]
+    cambios = []
+    for campo, valor in limpio.items():
+        actual = getattr(tarea, campo)
+        if campo == "etiquetas":
+            # Las etiquetas se comparan como conjuntos: el orden no importa.
+            distinto = set(actual) != set(valor)
+        else:
+            distinto = actual != valor
+        if distinto:
+            cambios.append(campo)
     for campo, valor in limpio.items():
         setattr(tarea, campo, valor)
 
@@ -252,6 +340,33 @@ def modificar(actor, tarea: Tarea, datos: DatosTarea, ip: str | None = None) -> 
         detalle="Cambió: " + (", ".join(cambios) if cambios else "nada"), ip=ip)
     db.session.commit()
     return tarea
+
+
+def reasignar(actor, tarea: Tarea, id_responsable: int, ip: str | None = None) -> Usuario:
+    """Cambia solo el responsable, desde la lista del área (HU19, criterio 3)."""
+    permisos.exigir(permisos.gestiona_tareas_del_area(actor, tarea.id_departamento))
+    if tarea.estado.es_final:
+        raise ErrorDeValidacion(
+            f"La tarea está {tarea.estado.nombre.lower()}: para reasignarla, primero reabrila.")
+    nuevo = _validar_responsable_del_area(tarea, id_responsable)
+    anterior = tarea.responsable
+    if anterior is not None and anterior.id_usuario == nuevo.id_usuario:
+        raise ErrorDeValidacion(f"{nuevo.nombre_completo} ya es el responsable.")
+    _reasignar(actor, tarea, nuevo)
+    auditoria_service.registrar(
+        "modificar", "tarea", id_usuario=actor.id_usuario, id_entidad=tarea.id_tarea,
+        detalle=f"Cambió: responsable ({anterior.nombre_completo if anterior else '-'} → "
+                f"{nuevo.nombre_completo})", ip=ip)
+    db.session.commit()
+    return nuevo
+
+
+def _validar_responsable_del_area(tarea: Tarea, id_responsable: int | None) -> Usuario:
+    responsable = _validar_responsable(id_responsable)
+    if responsable.id_departamento != tarea.id_departamento:
+        raise ErrorDeValidacion(
+            f"El responsable tiene que ser del área {tarea.departamento.nombre}.")
+    return responsable
 
 
 def _mismo_minuto(a: datetime | None, b: datetime | None) -> bool:
@@ -363,7 +478,8 @@ def cambiar_estado(actor, tarea: Tarea, id_estado: int, comentario: str | None,
 # --- Comentarios ------------------------------------------------------------------
 
 def comentar(actor, tarea: Tarea, texto: str) -> Comentario:
-    """Cualquiera que pueda ver la tarea puede comentarla.
+    """Cualquiera que pueda ver la tarea puede comentarla (también los
+    compañeros del área: comentar es la única acción que tienen).
 
     No se registra en la auditoría: el comentario ya guarda quién y cuándo.
     """

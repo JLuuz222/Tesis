@@ -23,11 +23,20 @@
         <span class="badge text-bg-{{ tarea.estado.color|color_bootstrap }}">{{ tarea.estado.nombre }}</span>
         <span class="badge text-bg-{{ tarea.prioridad.color|color_bootstrap }}">Prioridad {{ tarea.prioridad.nombre }}</span>
         {% if tarea.vencida %}<span class="badge text-bg-danger">vencida</span>{% endif %}
+        {% for e in tarea.etiquetas %}
+            <a href="{{ url_for('tareas.lista', vista='area', etiqueta=e.id_etiqueta) }}"
+               class="badge rounded-pill text-bg-{{ e.color|color_bootstrap }} text-decoration-none">{{ e.nombre }}</a>
+        {% endfor %}
     </div>
     {% if puede_modificar %}
         <a class="btn btn-outline-primary" href="{{ url_for('tareas.editar', id_tarea=tarea.id_tarea) }}">Modificar</a>
     {% endif %}
 </div>
+
+{% if tarea.prioridad.es_alta and not tarea.estado.es_final %}
+    {# HU14: aviso visible en la tarea de prioridad Alta. #}
+    <div class="alert alert-danger py-2">⚠ Tarea de <strong>prioridad alta</strong>: atenderla antes que las demás.</div>
+{% endif %}
 
 <div class="row g-3">
     <div class="col-lg-8">
@@ -85,6 +94,7 @@
                 <dl class="row mb-0 small">
                     <dt class="col-5">Responsable</dt><dd class="col-7">{{ tarea.responsable.nombre_completo if tarea.responsable else '-' }}</dd>
                     <dt class="col-5">Área</dt><dd class="col-7">{{ tarea.departamento.nombre }}</dd>
+                    <dt class="col-5">Asignada por</dt><dd class="col-7">{{ tarea.asignacion_activa.asignador.nombre_completo if tarea.asignacion_activa and tarea.asignacion_activa.asignador else '-' }}</dd>
                     <dt class="col-5">Creada por</dt><dd class="col-7">{{ tarea.creador.nombre_completo }}</dd>
                     <dt class="col-5">Creada</dt><dd class="col-7">{{ fecha(tarea.fecha_creacion) }}</dd>
                     <dt class="col-5">Vence</dt><dd class="col-7 {{ 'text-danger fw-semibold' if tarea.vencida }}">{{ fecha(tarea.fecha_vencimiento) }}</dd>

@@ -12,6 +12,9 @@ Tareas (paso 1.1):
     el Administrador (todas las áreas), el Jefe de esa área y los empleados
     de esa área a los que se les dio el permiso gestiona_tareas.
   * Cualquier usuario ve las tareas de las que es responsable.
+  * Paso 1.3: los empleados VEN las tareas de los compañeros de su área (y
+    pueden comentarlas), para saber quién está con qué y no duplicar
+    trabajo. Ver no habilita modificar ni cambiar estados.
 
 Las rutas usan estas funciones para decidir qué mostrar, y los services las
 vuelven a usar antes de guardar: aunque alguien arme el pedido a mano, el
@@ -62,10 +65,28 @@ def puede_crear_tareas(actor) -> bool:
 
 
 def puede_ver_tarea(actor, tarea) -> bool:
-    """La ven quienes gestionan su área y su responsable actual."""
+    """La ven quienes gestionan su área, todos los de su área y su responsable.
+
+    Ver incluye comentar. El responsable se controla aparte porque podría
+    estar en otra área si en el futuro se habilita el pase entre sectores.
+    """
     if gestiona_tareas_del_area(actor, tarea.id_departamento):
         return True
+    if actor.id_departamento == tarea.id_departamento:
+        return True
     return tarea.responsable is not None and tarea.responsable.id_usuario == actor.id_usuario
+
+
+def puede_crear_etiquetas(actor) -> bool:
+    """Etiquetas (paso 1.4): las crea quien gestiona tareas."""
+    return puede_crear_tareas(actor)
+
+
+def puede_modificar_etiqueta(actor, etiqueta) -> bool:
+    """La modifica o borra el Administrador o quien la creó (si sigue gestionando tareas)."""
+    if actor.tiene_rol(roles.ADMINISTRADOR):
+        return True
+    return etiqueta.id_usuario_creador == actor.id_usuario and puede_crear_tareas(actor)
 
 
 def exigir(condicion: bool) -> None:

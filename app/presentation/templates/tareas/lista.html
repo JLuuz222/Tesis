@@ -10,32 +10,156 @@
     {% endif %}
 </div>
 
+{# Pestañas: al cambiar de vista se descartan los filtros de la otra. #}
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link {{ 'active' if filtro.vista == 'mias' }}" href="{{ url_for('tareas.lista', vista='mias') }}">Mis tareas</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ 'active' if filtro.vista == 'area' }}" href="{{ url_for('tareas.lista', vista='area') }}">
+            {{ 'Tareas de las áreas' if current_user.tiene_rol(roles.ADMINISTRADOR) else 'Tareas del área' }}</a>
+    </li>
+</ul>
+
+{# Filtros por GET (HU04): quedan en la URL. #}
+<form method="get" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="vista" value="{{ filtro.vista }}">
+    {% if filtro.vista == 'area' and areas %}
+    <div class="col-auto">
+        <label class="form-label small mb-0">Área</label>
+        <select name="area" class="form-select form-select-sm">
+            <option value="">Todas</option>
+            {% for a in areas %}
+                <option value="{{ a.id_departamento }}" {% if a.id_departamento == filtro.id_departamento %}selected{% endif %}>{{ a.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+    {% if filtro.vista == 'area' and personas %}
+    <div class="col-auto">
+        <label class="form-label small mb-0">Responsable</label>
+        <select name="responsable" class="form-select form-select-sm">
+            <option value="">Todos</option>
+            {% for p in personas %}
+                <option value="{{ p.id_usuario }}" {% if p.id_usuario == filtro.id_responsable %}selected{% endif %}>
+                    {{ p.apellido }}, {{ p.nombre }}{{ ' (de baja)' if not p.activo }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+    <div class="col-auto">
+        <label class="form-label small mb-0">Estado</label>
+        <select name="estado" class="form-select form-select-sm">
+            <option value="abiertas" {% if filtro.estado == 'abiertas' %}selected{% endif %}>Sin terminar</option>
+            {% for e in estados %}
+                <option value="{{ e.id_estado }}" {% if filtro.estado == e.id_estado|string %}selected{% endif %}>{{ e.nombre }}</option>
+            {% endfor %}
+            <option value="todas" {% if filtro.estado == 'todas' %}selected{% endif %}>Todas</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0">Prioridad</label>
+        <select name="prioridad" class="form-select form-select-sm">
+            <option value="">Todas</option>
+            {% for p in prioridades|reverse %}
+                <option value="{{ p.id_prioridad }}" {% if p.id_prioridad == filtro.id_prioridad %}selected{% endif %}>{{ p.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% if etiquetas %}
+    <div class="col-auto">
+        <label class="form-label small mb-0">Etiqueta</label>
+        <select name="etiqueta" class="form-select form-select-sm">
+            <option value="">Todas</option>
+            {% for e in etiquetas %}
+                <option value="{{ e.id_etiqueta }}" {% if e.id_etiqueta == filtro.id_etiqueta %}selected{% endif %}>{{ e.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+    <div class="col-auto">
+        <label class="form-label small mb-0">Vencimiento</label>
+        <select name="vence" class="form-select form-select-sm">
+            {% for valor, texto in [('', 'Cualquiera'), ('vencidas', 'Vencidas'), ('hoy', 'Vencen hoy'), ('semana', 'Próximos 7 días')] %}
+                <option value="{{ valor }}" {% if filtro.vencimiento == valor %}selected{% endif %}>{{ texto }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0">Ordenar por</label>
+        <select name="orden" class="form-select form-select-sm">
+            <option value="vencimiento" {% if filtro.orden == 'vencimiento' %}selected{% endif %}>Vencimiento</option>
+            <option value="prioridad" {% if filtro.orden == 'prioridad' %}selected{% endif %}>Prioridad</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-sm btn-outline-secondary">Filtrar</button>
+        <a class="btn btn-sm btn-link" href="{{ url_for('tareas.lista', vista=filtro.vista) }}">Limpiar</a>
+    </div>
+</form>
+
+{% if filtro.vista == 'area' and not permisos.puede_crear_tareas(current_user) %}
+    <p class="small text-muted">Ves las tareas de tus compañeros para saber quién está con qué. Podés abrirlas y comentarlas;
+       los cambios los hace su responsable o quien gestiona el área.</p>
+{% endif %}
+
 <div class="table-responsive">
 <table class="table table-hover bg-white align-middle">
     <thead class="table-light">
         <tr><th>#</th><th>Título</th><th>Prioridad</th><th>Estado</th><th>Responsable</th>
-            <th>Área</th><th>Vence</th><th>Creada por</th></tr>
+            {% if filtro.vista == 'area' and not filtro.id_departamento and areas %}<th>Área</th>{% endif %}
+            <th>Vence</th><th>Asignada por</th></tr>
     </thead>
     <tbody>
     {% for t in tareas %}
         {# Las tareas terminadas se ven atenuadas: lo que importa es lo abierto. #}
-        <tr class="{{ 'text-muted' if t.estado.es_final }}">
+        {# HU14: una tarea ABIERTA de prioridad Alta se destaca con una franja roja a la
+           izquierda y el título en negrita, para que se vea en cuanto se abre la lista. #}
+        {% set alta = t.prioridad.es_alta and not t.estado.es_final %}
+        <tr class="{{ 'text-muted' if t.estado.es_final }}" {% if alta %}style="box-shadow: inset 4px 0 0 var(--bs-danger);"{% endif %}>
             <td>{{ t.id_tarea }}</td>
-            <td><a href="{{ url_for('tareas.detalle', id_tarea=t.id_tarea) }}">{{ t.titulo }}</a></td>
-            <td><span class="badge text-bg-{{ t.prioridad.color|color_bootstrap }}">{{ t.prioridad.nombre }}</span></td>
+            <td>
+                <a href="{{ url_for('tareas.detalle', id_tarea=t.id_tarea) }}" class="{{ 'fw-bold' if alta }}">{{ t.titulo }}</a>
+                {# HU22, criterio 2: las etiquetas se ven en la lista. Clic = filtrar por esa etiqueta. #}
+                {% for e in t.etiquetas %}
+                    <a href="{{ url_for('tareas.lista', vista=filtro.vista, etiqueta=e.id_etiqueta) }}"
+                       class="badge rounded-pill text-bg-{{ e.color|color_bootstrap }} text-decoration-none">{{ e.nombre }}</a>
+                {% endfor %}
+            </td>
+            <td><span class="badge text-bg-{{ t.prioridad.color|color_bootstrap }}">{{ '⚠ ' if alta }}{{ t.prioridad.nombre }}</span></td>
             <td><span class="badge text-bg-{{ t.estado.color|color_bootstrap }}">{{ t.estado.nombre }}</span></td>
-            <td>{{ t.responsable.nombre_completo if t.responsable else '-' }}</td>
-            <td>{{ t.departamento.nombre }}</td>
-            <td class="{{ 'text-danger fw-semibold' if t.vencida }}">
+            <td>
+                {% if t.id_departamento in candidatos and not t.estado.es_final %}
+                    {# HU19: reasignar sin entrar a la tarea. "volver" guarda la URL
+                       actual para regresar con los mismos filtros. #}
+                    <form method="post" action="{{ url_for('tareas.reasignar', id_tarea=t.id_tarea) }}" class="d-flex gap-1">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="volver" value="{{ request.full_path }}">
+                        <select name="id_responsable" class="form-select form-select-sm" aria-label="Responsable">
+                            {% for u in candidatos[t.id_departamento] %}
+                                <option value="{{ u.id_usuario }}" {% if t.responsable and u.id_usuario == t.responsable.id_usuario %}selected{% endif %}>
+                                    {{ u.apellido }}, {{ u.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn btn-sm btn-outline-primary" title="Reasignar">Reasignar</button>
+                    </form>
+                {% else %}
+                    {{ t.responsable.nombre_completo if t.responsable else '-' }}
+                {% endif %}
+            </td>
+            {% if filtro.vista == 'area' and not filtro.id_departamento and areas %}<td>{{ t.departamento.nombre }}</td>{% endif %}
+            <td class="{{ 'text-danger fw-semibold' if t.vencida }} text-nowrap">
                 {{ t.fecha_vencimiento.strftime('%d/%m/%Y %H:%M') }}
                 {% if t.vencida %}<span class="badge text-bg-danger ms-1">vencida</span>{% endif %}
             </td>
-            <td>{{ t.creador.nombre_completo }}</td>
+            {# Quién le dio la tarea al responsable actual (puede no ser quien la creó, si se reasignó). #}
+            <td>{{ t.asignacion_activa.asignador.nombre_completo if t.asignacion_activa and t.asignacion_activa.asignador else '-' }}</td>
         </tr>
     {% else %}
-        <tr><td colspan="8" class="text-center text-muted py-4">No hay tareas para mostrar.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">No hay tareas con estos filtros.</td></tr>
     {% endfor %}
     </tbody>
 </table>
 </div>
+<p class="small text-muted">{{ tareas|length }} {{ 'tarea' if tareas|length == 1 else 'tareas' }}.</p>
 {% endblock %}

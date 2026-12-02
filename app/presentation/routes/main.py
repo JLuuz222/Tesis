@@ -20,8 +20,10 @@ main_bp = Blueprint("main", __name__)
 @main_bp.route("/")
 @login_required   # Sin sesión iniciada, Flask-Login redirige a /login.
 def inicio():
-    return render_template("inicio.html",
-                           tareas_abiertas=tarea_service.contar_abiertas_de(current_user))
+    return render_template(
+        "inicio.html",
+        tareas_abiertas=tarea_service.contar_abiertas_de(current_user),
+        tareas_alta=tarea_service.contar_abiertas_de(current_user, solo_alta=True))
 
 
 # Página de diagnóstico: solo para administradores. Es la página de inicio

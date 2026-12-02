@@ -102,8 +102,15 @@ permiso a otros. Si cambia de área, lo pierde.
   área y los empleados con el permiso (en su área). La tarea nace en estado
   *Pendiente*, con un único responsable, y pertenece al área de ese
   responsable. El vencimiento tiene que ser posterior al momento de la carga.
-- **Quién ve qué:** el Administrador ve todas; el jefe y los empleados con
-  permiso, las de su área; el resto, las que tiene asignadas.
+- **Quién ve qué:** el Administrador ve todas. Cada usuario ve las tareas
+  de su área, para saber quién está con qué y no duplicar trabajo; las de
+  un compañero solo puede verlas y comentarlas.
+- **Pestañas:** *Mis tareas* (las asignadas a mí) y *Tareas del área* (todas
+  las del área). Filtros por responsable, estado, prioridad y vencimiento;
+  orden por vencimiento o prioridad (HU04). Por defecto se ocultan las
+  terminadas.
+- **Reasignar (HU19):** quienes gestionan el área cambian el responsable
+  directamente desde *Tareas del área*.
 - **Detalle:** clic en el título. Muestra la descripción, las fechas, el
   historial de estados, los responsables anteriores y los comentarios.
 - **Modificar:** quienes gestionan el área cambian título, descripción,
@@ -113,6 +120,16 @@ permiso a otros. Si cambia de área, lo pierde.
   *En progreso* y *Completada*. Quienes gestionan el área también pueden
   cancelarla y reabrirla, siempre con un motivo.
 - **Comentarios:** cualquiera que vea la tarea puede comentarla.
+- **Prioridad alta (HU14):** las tareas abiertas de prioridad *Alta* se
+  destacan en la lista (franja roja y ⚠), en el detalle y en el inicio.
+- **Etiquetas (HU22):** desde el menú **Etiquetas**, quienes gestionan tareas
+  crean etiquetas de color, que son de todo el sistema. No se repiten aunque
+  cambien mayúsculas o acentos. Se asignan al crear o modificar la tarea, se
+  ven en la lista y el detalle, y se puede filtrar por ellas. Las modifica o
+  borra el admin o quien las creó; al borrarla se quita de las tareas.
+  **Pauta de uso:** la etiqueta indica el *tipo de trabajo* ("Reposición",
+  "Proveedores"); la urgencia va en la *prioridad* y el avance en el
+  *estado*. Conviene que cada área acuerde un catálogo chico de etiquetas.
 - Cada tarea guarda su historial de estados (`historial_tarea`) y de
   responsables (`asignacion`, con la vigente marcada `activa = 1`).
 

@@ -3,6 +3,9 @@ Rutas de tareas (Módulo 1).
 
 Paso 1.1: listado y alta (HU01).
 Paso 1.2: detalle, modificación, cambio de estado (HU03) y comentarios.
+Paso 1.3: pestañas "Mis tareas" / "Tareas del área", filtros y orden (HU04,
+HU19) y reasignación desde la lista.
+Paso 1.4: etiquetas (HU22) y prioridad Alta destacada (HU14).
 
 Las ve cualquier usuario con sesión: cada uno ve lo que le corresponde
 (eso lo decide tarea_service). El alta la hacen quienes gestionan las
@@ -14,8 +17,8 @@ from datetime import datetime, timedelta
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from app.business import permisos, roles, tarea_service
-from app.business.tarea_service import DatosTarea
+from app.business import etiqueta_service, permisos, roles, tarea_service, usuario_service
+from app.business.tarea_service import DatosTarea, FiltroTareas
 from app.business.validaciones_usuario import ErrorDeValidacion
 from app.presentation.forms import CambioEstadoForm, ComentarioForm, TareaForm
 
@@ -37,13 +40,19 @@ def _cargar_opciones(form: TareaForm, tarea=None) -> None:
     form.id_responsable.choices = [(0, "(elegí el responsable)")] + [
         (u.id_usuario, etiqueta(u)) for u in responsables]
     form.id_prioridad.choices = [(p.id_prioridad, p.nombre) for p in tarea_service.prioridades()]
+    etiquetas = etiqueta_service.todas()
+    form.ids_etiquetas.choices = [(e.id_etiqueta, e.nombre) for e in etiquetas]
+    form.ids_etiquetas.description = "Todavía no hay etiquetas: se crean desde el menú Etiquetas."
+    # Para pintar cada casilla con el color de su etiqueta.
+    form.colores_etiqueta = {e.id_etiqueta: e.color for e in etiquetas}
 
 
 def _datos_del_form(form: TareaForm) -> DatosTarea:
     return DatosTarea(titulo=form.titulo.data, descripcion=form.descripcion.data,
                       id_prioridad=form.id_prioridad.data,
                       fecha_vencimiento=form.fecha_vencimiento.data,
-                      id_responsable=form.id_responsable.data)
+                      id_responsable=form.id_responsable.data,
+                      ids_etiquetas=form.ids_etiquetas.data or [])
 
 
 def _tarea_visible(id_tarea: int):
@@ -54,8 +63,43 @@ def _tarea_visible(id_tarea: int):
 @tareas_bp.route("/")
 @login_required
 def lista():
-    tareas = tarea_service.listar(current_user)
-    return render_template("tareas/lista.html", tareas=tareas)
+    # Los filtros viajan en la URL (GET): /tareas/?vista=area&estado=abiertas&orden=prioridad
+    # Así una búsqueda se puede guardar en favoritos o compartir, y el botón
+    # "atrás" del navegador funciona.
+    args = request.args
+    filtro = FiltroTareas(
+        vista=args.get("vista") or tarea_service.vista_inicial(current_user),
+        id_departamento=args.get("area", type=int),
+        id_responsable=args.get("responsable", type=int),
+        estado=args.get("estado", "abiertas"),
+        id_prioridad=args.get("prioridad", type=int),
+        id_etiqueta=args.get("etiqueta", type=int),
+        vencimiento=args.get("vence", ""),
+        orden=args.get("orden", "vencimiento"),
+    )
+    if filtro.vista not in ("mias", "area"):
+        filtro.vista = "mias"
+    tareas = tarea_service.listar(current_user, filtro)
+
+    # Datos para los desplegables de filtros.
+    es_admin = current_user.tiene_rol(roles.ADMINISTRADOR)
+    area = tarea_service.area_de_la_vista(current_user, filtro.id_departamento)
+    personas = tarea_service.personas_del_area(area) if area else []
+
+    # Para reasignar desde la lista: los candidatos de cada área que aparece.
+    # (El admin con "todas las áreas" puede tener tareas de varias.)
+    candidatos = {}
+    if filtro.vista == "area":
+        for t in tareas:
+            if t.id_departamento not in candidatos and tarea_service.puede_modificar(current_user, t):
+                candidatos[t.id_departamento] = tarea_service.responsables_del_area(t.id_departamento)
+
+    return render_template(
+        "tareas/lista.html", tareas=tareas, filtro=filtro, personas=personas,
+        areas=usuario_service.departamentos_asignables(current_user) if es_admin else [],
+        estados=tarea_service.estados(), prioridades=tarea_service.prioridades(),
+        etiquetas=etiqueta_service.todas(),
+        candidatos=candidatos)
 
 
 @tareas_bp.route("/nueva", methods=["GET", "POST"])
@@ -112,6 +156,7 @@ def editar(id_tarea: int):
     _cargar_opciones(form, tarea)
     if request.method == "GET":
         form.id_responsable.data = tarea.responsable.id_usuario if tarea.responsable else 0
+        form.ids_etiquetas.data = [e.id_etiqueta for e in tarea.etiquetas]
 
     if form.validate_on_submit():
         try:
@@ -164,3 +209,28 @@ def _flash_primer_error(form) -> None:
     for errores in form.errors.values():
         flash(errores[0], "danger")
         return
+
+
+@tareas_bp.route("/<int:id_tarea>/reasignar", methods=["POST"])
+@login_required
+def reasignar(id_tarea: int):
+    """Reasignación rápida desde la lista del área (HU19, criterio 3)."""
+    tarea = _tarea_visible(id_tarea)
+    try:
+        nuevo = tarea_service.reasignar(current_user, tarea,
+                                        request.form.get("id_responsable", type=int),
+                                        request.remote_addr)
+    except ErrorDeValidacion as error:
+        flash(str(error), "danger")
+    else:
+        flash(f"\"{tarea.titulo}\" quedó a cargo de {nuevo.nombre_completo}.", "success")
+    # Vuelve a la lista con los mismos filtros que tenía (vienen en "volver").
+    return redirect(_url_interna(request.form.get("volver")) or url_for("tareas.lista", vista="area"))
+
+
+def _url_interna(url: str | None) -> str | None:
+    """Acepta solo direcciones de este sistema (como el "next" del login):
+    evita que un formulario manipulado redirija a otro sitio."""
+    if url and url.startswith("/tareas") and "//" not in url and "\\" not in url:
+        return url
+    return None
