@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Tarea #{{ tarea.id_tarea }} · Pintegral{% endblock %}
+
+{# Formato de fecha usado en toda la página. #}
+{% macro fecha(valor) %}{{ valor.strftime('%d/%m/%Y %H:%M') if valor else '-' }}{% endmacro %}
+
+{# Texto de cada botón según el estado actual y el destino. #}
+{% macro texto_boton(actual, destino) -%}
+    {%- if actual.es_final -%}Reabrir
+    {%- elif destino.nombre == 'En progreso' -%}{{ 'Retomar' if actual.nombre == 'Bloqueada' else 'Empezar' }}
+    {%- elif destino.nombre == 'Completada' -%}Marcar completada
+    {%- elif destino.nombre == 'Pendiente' -%}Volver a pendiente
+    {%- elif destino.nombre == 'Cancelada' -%}Cancelar tarea
+    {%- else -%}{{ destino.nombre }}{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+        <a href="{{ url_for('tareas.lista') }}" class="small">&larr; Tareas</a>
+        <h1 class="h3 mb-1">#{{ tarea.id_tarea }} · {{ tarea.titulo }}</h1>
+        <span class="badge text-bg-{{ tarea.estado.color|color_bootstrap }}">{{ tarea.estado.nombre }}</span>
+        <span class="badge text-bg-{{ tarea.prioridad.color|color_bootstrap }}">Prioridad {{ tarea.prioridad.nombre }}</span>
+        {% if tarea.vencida %}<span class="badge text-bg-danger">vencida</span>{% endif %}
+    </div>
+    {% if puede_modificar %}
+        <a class="btn btn-outline-primary" href="{{ url_for('tareas.editar', id_tarea=tarea.id_tarea) }}">Modificar</a>
+    {% endif %}
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3">
+            <div class="card-header">Descripción</div>
+            {# white-space: pre-wrap respeta los saltos de línea que escribió el usuario.
+               Jinja escapa el texto: si alguien escribe HTML, se muestra como texto. #}
+            <div class="card-body" style="white-space: pre-wrap;">{{ tarea.descripcion or 'Sin descripción.' }}</div>
+        </div>
+
+        {% if estados_posibles %}
+        <div class="card mb-3">
+            <div class="card-header">Actualizar estado</div>
+            <form method="post" action="{{ url_for('tareas.cambiar_estado', id_tarea=tarea.id_tarea) }}" class="card-body">
+                {{ form_estado.hidden_tag() }}
+                {{ form_estado.comentario.label(class="form-label") }}
+                {{ form_estado.comentario(class="form-control mb-1") }}
+                <div class="form-text mb-2">Para cancelar o reabrir la tarea, escribí el motivo.</div>
+                {# Cada botón manda su propio id_estado: el que se aprieta es el que viaja. #}
+                {% for destino in estados_posibles %}
+                    {% set cancelar = destino.nombre == 'Cancelada' %}
+                    <button type="submit" name="id_estado" value="{{ destino.id_estado }}"
+                            class="btn btn-sm {{ 'btn-outline-danger' if cancelar else 'btn-outline-' ~ (destino.color|color_bootstrap) }}"
+                            {% if cancelar %}onclick='return confirm({{ ('¿Cancelar la tarea "' ~ tarea.titulo ~ '"?')|tojson }});'{% endif %}>
+                        {{ texto_boton(tarea.estado, destino) }}
+                    </button>
+                {% endfor %}
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="card mb-3" id="comentarios">
+            <div class="card-header">Comentarios ({{ tarea.comentarios|length }})</div>
+            <ul class="list-group list-group-flush">
+            {% for c in tarea.comentarios %}
+                <li class="list-group-item">
+                    <div class="small text-muted">{{ c.usuario.nombre_completo }} · {{ fecha(c.fecha) }}</div>
+                    <div style="white-space: pre-wrap;">{{ c.texto }}</div>
+                </li>
+            {% else %}
+                <li class="list-group-item text-muted">Todavía no hay comentarios.</li>
+            {% endfor %}
+            </ul>
+            <form method="post" action="{{ url_for('tareas.comentar', id_tarea=tarea.id_tarea) }}" class="card-body border-top">
+                {{ form_comentario.hidden_tag() }}
+                {{ form_comentario.texto(class="form-control mb-2", placeholder="Escribí un comentario") }}
+                {{ form_comentario.enviar(class="btn btn-sm btn-primary") }}
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-5">Responsable</dt><dd class="col-7">{{ tarea.responsable.nombre_completo if tarea.responsable else '-' }}</dd>
+                    <dt class="col-5">Área</dt><dd class="col-7">{{ tarea.departamento.nombre }}</dd>
+                    <dt class="col-5">Creada por</dt><dd class="col-7">{{ tarea.creador.nombre_completo }}</dd>
+                    <dt class="col-5">Creada</dt><dd class="col-7">{{ fecha(tarea.fecha_creacion) }}</dd>
+                    <dt class="col-5">Vence</dt><dd class="col-7 {{ 'text-danger fw-semibold' if tarea.vencida }}">{{ fecha(tarea.fecha_vencimiento) }}</dd>
+                    <dt class="col-5">Empezada</dt><dd class="col-7">{{ fecha(tarea.fecha_inicio) }}</dd>
+                    <dt class="col-5">Cerrada</dt><dd class="col-7">{{ fecha(tarea.fecha_cierre) }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">Historial de estados</div>
+            <ul class="list-group list-group-flush small">
+            {% for h in tarea.historial %}
+                <li class="list-group-item">
+                    <div class="text-muted">{{ fecha(h.fecha_cambio) }} · {{ h.usuario.nombre_completo }}</div>
+                    {% if h.estado_anterior %}{{ h.estado_anterior.nombre }} &rarr; {% endif %}<strong>{{ h.estado_nuevo.nombre }}</strong>
+                    {% if h.descripcion_cambio %}<div class="fst-italic">{{ h.descripcion_cambio }}</div>{% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        </div>
+
+        {% if tarea.asignaciones|length > 1 %}
+        <div class="card mb-3">
+            <div class="card-header">Responsables</div>
+            <ul class="list-group list-group-flush small">
+            {% for a in tarea.asignaciones %}
+                <li class="list-group-item {{ 'fw-semibold' if a.activa else 'text-muted' }}">
+                    {{ a.usuario.nombre_completo }}
+                    <div>desde {{ fecha(a.fecha_asignacion) }}{% if a.fecha_fin %} hasta {{ fecha(a.fecha_fin) }}{% endif %}</div>
+                </li>
+            {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

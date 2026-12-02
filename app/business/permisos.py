@@ -7,6 +7,12 @@ Reglas acordadas por el equipo:
     crear ni editar administradores ni otros jefes, ni mover a nadie de área.
   * El Empleado no gestiona usuarios.
 
+Tareas (paso 1.1):
+  * Gestionan las tareas de un área (cargar, modificar, cancelar, reasignar):
+    el Administrador (todas las áreas), el Jefe de esa área y los empleados
+    de esa área a los que se les dio el permiso gestiona_tareas.
+  * Cualquier usuario ve las tareas de las que es responsable.
+
 Las rutas usan estas funciones para decidir qué mostrar, y los services las
 vuelven a usar antes de guardar: aunque alguien arme el pedido a mano, el
 permiso se controla igual.
@@ -34,6 +40,32 @@ def puede_gestionar_a(actor, usuario) -> bool:
         return (usuario.id_departamento == actor.id_departamento
                 and usuario.rol.nombre == roles.EMPLEADO)
     return False
+
+
+def gestiona_tareas_del_area(actor, id_departamento: int) -> bool:
+    """¿actor puede cargar, modificar, cancelar y reasignar tareas de esa área?
+
+    Es el ÚNICO control de "gestión de tareas": todas las acciones del jefe
+    sobre tareas lo usan, así el jefe y el empleado con permiso siguen
+    siempre las mismas reglas.
+    """
+    if actor.tiene_rol(roles.ADMINISTRADOR):
+        return True
+    if actor.id_departamento != id_departamento:
+        return False
+    return actor.tiene_rol(roles.JEFE_DE_AREA) or bool(actor.gestiona_tareas)
+
+
+def puede_crear_tareas(actor) -> bool:
+    """Para mostrar u ocultar el botón "Nueva tarea": gestiona al menos su área."""
+    return gestiona_tareas_del_area(actor, actor.id_departamento)
+
+
+def puede_ver_tarea(actor, tarea) -> bool:
+    """La ven quienes gestionan su área y su responsable actual."""
+    if gestiona_tareas_del_area(actor, tarea.id_departamento):
+        return True
+    return tarea.responsable is not None and tarea.responsable.id_usuario == actor.id_usuario
 
 
 def exigir(condicion: bool) -> None:

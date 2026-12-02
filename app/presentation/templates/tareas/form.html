@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_formulario.html" import campo %}
+
+{# La misma plantilla sirve para el alta y para la modificación: si recibe
+   una tarea, es una modificación. #}
+{% block title %}{{ 'Modificar tarea' if tarea else 'Nueva tarea' }} · Pintegral{% endblock %}
+
+{% block content %}
+{% if tarea %}
+    <h1 class="h3 mb-1">Modificar tarea #{{ tarea.id_tarea }}</h1>
+    <p class="text-muted">Área {{ tarea.departamento.nombre }}. El responsable tiene que ser de esta área;
+       si lo cambiás, el anterior queda en el historial.</p>
+{% else %}
+    <h1 class="h3 mb-1">Nueva tarea</h1>
+    <p class="text-muted">La tarea queda en estado Pendiente y pertenece al área del responsable.</p>
+{% endif %}
+
+<form method="post" novalidate class="card card-body mt-3">
+    {{ form.hidden_tag() }}
+    <div class="row">
+        {{ campo(form.titulo, "col-12") }}
+        {{ campo(form.descripcion, "col-12") }}
+        {{ campo(form.id_responsable, "col-md-5") }}
+        {{ campo(form.id_prioridad, "col-md-3") }}
+        {{ campo(form.fecha_vencimiento, "col-md-4") }}
+    </div>
+    <div class="d-flex gap-2">
+        {{ form.enviar(class="btn btn-primary") }}
+        <a class="btn btn-outline-secondary"
+           href="{{ url_for('tareas.detalle', id_tarea=tarea.id_tarea) if tarea else url_for('tareas.lista') }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

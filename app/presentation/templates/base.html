@@ -18,6 +18,7 @@
             <div class="d-flex align-items-center gap-3">
                 {# Con clave temporal solo se muestra "Cerrar sesión": no puede ir a otro lado. #}
                 {% if not current_user.debe_cambiar_clave %}
+                    <a class="link-light small" href="{{ url_for('tareas.lista') }}">Tareas</a>
                     {% if permisos.puede_gestionar_usuarios(current_user) %}
                         <a class="link-light small" href="{{ url_for('usuarios.lista') }}">Usuarios</a>
                     {% endif %}

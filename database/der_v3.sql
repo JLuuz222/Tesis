@@ -80,6 +80,8 @@ CREATE TABLE usuario (
     id_rol            INT          NOT NULL,
     id_departamento   INT          NOT NULL,
     id_puesto         INT          NULL,
+    -- 1: además del jefe, este empleado gestiona las tareas de su área (migración 003).
+    gestiona_tareas   TINYINT(1)   NOT NULL DEFAULT 0,
     fecha_nacimiento  DATE         NULL,
     direccion         VARCHAR(255) NULL,
     telefono          VARCHAR(20)  NULL,

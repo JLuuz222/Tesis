@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Tareas · Pintegral{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Tareas</h1>
+    {% if permisos.puede_crear_tareas(current_user) %}
+        <a class="btn btn-primary" href="{{ url_for('tareas.nueva') }}">Nueva tarea</a>
+    {% endif %}
+</div>
+
+<div class="table-responsive">
+<table class="table table-hover bg-white align-middle">
+    <thead class="table-light">
+        <tr><th>#</th><th>Título</th><th>Prioridad</th><th>Estado</th><th>Responsable</th>
+            <th>Área</th><th>Vence</th><th>Creada por</th></tr>
+    </thead>
+    <tbody>
+    {% for t in tareas %}
+        {# Las tareas terminadas se ven atenuadas: lo que importa es lo abierto. #}
+        <tr class="{{ 'text-muted' if t.estado.es_final }}">
+            <td>{{ t.id_tarea }}</td>
+            <td><a href="{{ url_for('tareas.detalle', id_tarea=t.id_tarea) }}">{{ t.titulo }}</a></td>
+            <td><span class="badge text-bg-{{ t.prioridad.color|color_bootstrap }}">{{ t.prioridad.nombre }}</span></td>
+            <td><span class="badge text-bg-{{ t.estado.color|color_bootstrap }}">{{ t.estado.nombre }}</span></td>
+            <td>{{ t.responsable.nombre_completo if t.responsable else '-' }}</td>
+            <td>{{ t.departamento.nombre }}</td>
+            <td class="{{ 'text-danger fw-semibold' if t.vencida }}">
+                {{ t.fecha_vencimiento.strftime('%d/%m/%Y %H:%M') }}
+                {% if t.vencida %}<span class="badge text-bg-danger ms-1">vencida</span>{% endif %}
+            </td>
+            <td>{{ t.creador.nombre_completo }}</td>
+        </tr>
+    {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No hay tareas para mostrar.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

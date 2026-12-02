@@ -36,6 +36,8 @@ class DatosUsuario:
     direccion: str | None = None
     telefono: str | None = None
     fecha_ingreso: date | None = None
+    # Permiso para gestionar las tareas del área (paso 1.1).
+    gestiona_tareas: bool = False
 
 
 # --- Consultas ----------------------------------------------------------------
@@ -123,6 +125,15 @@ def _validar(actor, datos: DatosUsuario, usuario_existente: Usuario | None = Non
         puesto = db.session.get(Puesto, datos.id_puesto)
         if puesto is None or puesto.id_departamento != departamento.id_departamento:
             raise ErrorDeValidacion(f"El puesto elegido no pertenece al área {departamento.nombre}.")
+
+    # El permiso de gestionar tareas solo tiene sentido para un Empleado:
+    # el Administrador y el Jefe de área ya gestionan las tareas por su rol.
+    # Si cambia de área, lo pierde: el permiso era para las tareas del área
+    # anterior, y en la nueva lo tiene que decidir su jefe.
+    cambia_de_area = (usuario_existente is not None
+                      and usuario_existente.id_departamento != departamento.id_departamento)
+    limpio["gestiona_tareas"] = (bool(datos.gestiona_tareas) and rol.nombre == roles.EMPLEADO
+                                 and not cambia_de_area)
 
     limpio.update(rol=rol, departamento=departamento, puesto=puesto)
     return limpio

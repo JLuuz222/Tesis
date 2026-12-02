@@ -11,8 +11,8 @@ correcta, que el legajo no se repita, quién puede asignar qué rol) están en
 la capa de negocio.
 """
 from flask_wtf import FlaskForm
-from wtforms import (BooleanField, DateField, EmailField, PasswordField, SelectField, StringField,
-                     SubmitField, TextAreaField)
+from wtforms import (BooleanField, DateField, DateTimeLocalField, EmailField, PasswordField,
+                     SelectField, StringField, SubmitField, TextAreaField)
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional
 
 
@@ -73,6 +73,10 @@ class UsuarioForm(FlaskForm):
     fecha_ingreso = DateField("Fecha de ingreso", validators=[Optional()])
     telefono = StringField("Teléfono", filters=[_sin_espacios], validators=[Length(max=20)])
     direccion = StringField("Dirección", filters=[_sin_espacios], validators=[Length(max=255)])
+    gestiona_tareas = BooleanField(
+        "Puede gestionar las tareas de su área",
+        description="Solo para empleados: carga, modifica, cancela y reasigna tareas del área como "
+                    "el jefe. Si cambia de área, lo pierde.")
     enviar = SubmitField("Guardar")
 
 
@@ -99,3 +103,41 @@ class PuestoForm(FlaskForm):
                                      Length(max=100)])
     descripcion = StringField("Descripción", filters=[_sin_espacios], validators=[Length(max=255)])
     enviar = SubmitField("Guardar")
+
+
+class TareaForm(FlaskForm):
+    """Alta de una tarea (HU01). Las opciones de responsable y prioridad las
+    carga la ruta, según quién está usando el formulario."""
+    titulo = StringField("Título", filters=[_sin_espacios],
+                         validators=[DataRequired("Ingresá el título."), Length(max=200)])
+    descripcion = TextAreaField("Descripción", filters=[_sin_espacios],
+                                validators=[Length(max=5000)], render_kw={"rows": 4})
+    # 0 = "elegí una opción". validate_choice=False: WTForms no controla que
+    # el valor esté entre las opciones (lo haría con un mensaje en inglés);
+    # lo controla tarea_service, que además sabe POR QUÉ no vale (otra área,
+    # usuario dado de baja) y responde con el mensaje o el 403 que corresponde.
+    id_responsable = SelectField("Responsable", coerce=int, validate_choice=False)
+    id_prioridad = SelectField("Prioridad", coerce=int, validate_choice=False)
+    # DateTimeLocalField: el navegador muestra un selector de fecha y hora.
+    # El formato es el que usa HTML para <input type="datetime-local">.
+    fecha_vencimiento = DateTimeLocalField(
+        "Vence", format="%Y-%m-%dT%H:%M",
+        validators=[DataRequired("Ingresá la fecha y hora de vencimiento.")])
+    enviar = SubmitField("Crear tarea")
+
+
+class CambioEstadoForm(FlaskForm):
+    """Cambio de estado (HU03). El estado nuevo NO es un campo del formulario:
+    viene del botón que se apretó (cada botón manda su id_estado). El
+    comentario es opcional, salvo para cancelar o reabrir (lo controla el service)."""
+    comentario = TextAreaField("Comentario (opcional)", filters=[_sin_espacios],
+                               validators=[Length(max=255, message="El comentario admite hasta 255 caracteres.")],
+                               render_kw={"rows": 2})
+
+
+class ComentarioForm(FlaskForm):
+    texto = TextAreaField("Nuevo comentario", filters=[_sin_espacios],
+                          validators=[DataRequired("Escribí el comentario."),
+                                      Length(max=1000, message="El comentario admite hasta 1000 caracteres.")],
+                          render_kw={"rows": 3})
+    enviar = SubmitField("Comentar")

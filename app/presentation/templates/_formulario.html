@@ -16,6 +16,20 @@
 </div>
 {% endmacro %}
 
+{# Casilla de verificación (BooleanField): en Bootstrap lleva otra estructura
+   que un campo de texto, con la etiqueta DESPUÉS de la casilla. #}
+{% macro casilla(field, ancho="col-12") %}
+<div class="{{ ancho }} mb-3">
+    <div class="form-check">
+        {{ field(class="form-check-input") }}
+        {{ field.label(class="form-check-label") }}
+    </div>
+    {% if field.description %}
+        <div class="form-text">{{ field.description }}</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
 {# Botón que envía un POST con su token CSRF. confirmar: texto de la
    pregunta "¿Seguro?" que muestra el navegador antes de enviar. #}
 {% macro boton_post(url, texto, clase="btn-outline-secondary", confirmar=None, campos={}) %}

@@ -44,7 +44,8 @@
             <td>{{ u.apellido }}, {{ u.nombre }}
                 {% if u.debe_cambiar_clave %}<span class="badge text-bg-warning ms-1">clave temporal</span>{% endif %}</td>
             <td>{{ u.email }}</td>
-            <td>{{ u.rol.nombre }}</td>
+            <td>{{ u.rol.nombre }}
+                {% if u.gestiona_tareas %}<span class="badge text-bg-info ms-1">gestiona tareas</span>{% endif %}</td>
             <td>{{ u.departamento.nombre }}{% if u.puesto %} · {{ u.puesto.nombre }}{% endif %}</td>
             <td>{% if u.activo %}<span class="badge text-bg-success">Activo</span>
                 {% else %}<span class="badge text-bg-secondary">De baja</span>{% endif %}</td>

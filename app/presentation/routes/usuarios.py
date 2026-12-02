@@ -36,6 +36,7 @@ def _datos_del_form(form: UsuarioForm) -> DatosUsuario:
         id_departamento=form.id_departamento.data, id_puesto=form.id_puesto.data or None,
         fecha_nacimiento=form.fecha_nacimiento.data, fecha_ingreso=form.fecha_ingreso.data,
         telefono=form.telefono.data, direccion=form.direccion.data,
+        gestiona_tareas=form.gestiona_tareas.data,
     )
 
 

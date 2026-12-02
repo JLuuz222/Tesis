@@ -66,6 +66,11 @@ Una base nueva creada con el `der_v3.sql` actual no los necesita.
 |---|---|
 | `001_legajo_y_dominios_email.sql` | Legajo de 5 dígitos con ceros (`CHAR(5)`) y dominios de email permitidos |
 | `002_cambio_de_clave_obligatorio.sql` | Columna `debe_cambiar_clave`, para las contraseñas temporales |
+| `003_permiso_gestion_de_tareas.sql` | Columna `gestiona_tareas`, el permiso para gestionar las tareas del área |
+
+**Después de cada `git pull`, revisar esta carpeta** y ejecutar los scripts
+nuevos: si falta uno, la aplicación falla con errores difíciles de relacionar
+con la base.
 
 ## Reglas de negocio de usuarios
 
@@ -84,6 +89,32 @@ Están en `app/business/validaciones_usuario.py`:
 | Administrador | Gestiona todos los usuarios, áreas y puestos; ve el estado del sistema y todos los reportes |
 | Jefe de área | Gestiona a los empleados de su área; crea, asigna y supervisa las tareas de su área |
 | Empleado | Ve y actualiza las tareas que tiene asignadas |
+
+**Permiso "gestiona tareas":** el Administrador o el Jefe del área pueden
+dárselo a un empleado desde **Usuarios → Editar**. Con el permiso, el
+empleado gestiona las tareas de su área igual que el jefe (cargar,
+modificar, cancelar, reasignar), pero no gestiona usuarios ni puede dar el
+permiso a otros. Si cambia de área, lo pierde.
+
+## Tareas (Módulo 1)
+
+- **Alta (HU01):** la hacen el Administrador (en cualquier área), el Jefe de
+  área y los empleados con el permiso (en su área). La tarea nace en estado
+  *Pendiente*, con un único responsable, y pertenece al área de ese
+  responsable. El vencimiento tiene que ser posterior al momento de la carga.
+- **Quién ve qué:** el Administrador ve todas; el jefe y los empleados con
+  permiso, las de su área; el resto, las que tiene asignadas.
+- **Detalle:** clic en el título. Muestra la descripción, las fechas, el
+  historial de estados, los responsables anteriores y los comentarios.
+- **Modificar:** quienes gestionan el área cambian título, descripción,
+  prioridad, vencimiento y responsable (de la misma área). Una tarea
+  terminada no se modifica: primero se reabre.
+- **Estados (HU03):** el responsable pasa la tarea entre *Pendiente*,
+  *En progreso* y *Completada*. Quienes gestionan el área también pueden
+  cancelarla y reabrirla, siempre con un motivo.
+- **Comentarios:** cualquiera que vea la tarea puede comentarla.
+- Cada tarea guarda su historial de estados (`historial_tarea`) y de
+  responsables (`asignacion`, con la vigente marcada `activa = 1`).
 
 ## Usuarios nuevos y contraseñas temporales
 

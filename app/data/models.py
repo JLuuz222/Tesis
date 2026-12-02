@@ -12,11 +12,13 @@ coincidir exactamente con el script.
 
 Paso 0.1: Rol.
 Paso 0.2: Departamento, Puesto, Usuario, Auditoria y Parametro.
+Paso 1.1: EstadoTarea, Prioridad, Tarea, Asignacion e HistorialTarea.
+Paso 1.2: Comentario.
 """
 from datetime import date, datetime
 
 from flask_login import UserMixin
-from sqlalchemy import ForeignKey, func
+from sqlalchemy import ForeignKey, and_, func
 
 from app.extensions import db
 
@@ -98,6 +100,9 @@ class Usuario(UserMixin, db.Model):
     id_rol: db.Mapped[int] = db.mapped_column(ForeignKey("rol.id_rol"))
     id_departamento: db.Mapped[int] = db.mapped_column(ForeignKey("departamento.id_departamento"))
     id_puesto: db.Mapped[int | None] = db.mapped_column(ForeignKey("puesto.id_puesto"))
+    # True: además del jefe, este empleado gestiona las tareas de su área
+    # (permiso que otorga el jefe o un admin; migración 003).
+    gestiona_tareas: db.Mapped[bool] = db.mapped_column(default=False)
     fecha_nacimiento: db.Mapped[date | None] = db.mapped_column(db.Date)
     direccion: db.Mapped[str | None] = db.mapped_column(db.String(255))
     telefono: db.Mapped[str | None] = db.mapped_column(db.String(20))
@@ -163,3 +168,151 @@ class Auditoria(db.Model):
     detalle: db.Mapped[str | None] = db.mapped_column(db.String(500))
     ip: db.Mapped[str | None] = db.mapped_column(db.String(45))
     fecha: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
+
+
+# --- Módulo 1: tareas -----------------------------------------------------------
+
+class EstadoTarea(db.Model):
+    """Catálogo: Pendiente, En progreso, Bloqueada, Completada, Cancelada."""
+
+    __tablename__ = "estado_tarea"
+
+    id_estado: db.Mapped[int] = db.mapped_column(primary_key=True)
+    nombre: db.Mapped[str] = db.mapped_column(db.String(50), unique=True)
+    descripcion: db.Mapped[str | None] = db.mapped_column(db.String(255))
+    color: db.Mapped[str] = db.mapped_column(db.String(20))
+    orden: db.Mapped[int]
+    # True para Completada y Cancelada: la tarea ya terminó.
+    es_final: db.Mapped[bool] = db.mapped_column(default=False)
+
+    def __repr__(self) -> str:
+        return f"<EstadoTarea {self.nombre}>"
+
+
+class Prioridad(db.Model):
+    """Catálogo: Baja (1), Media (2), Alta (3). El nivel sirve para ordenar."""
+
+    __tablename__ = "prioridad"
+
+    id_prioridad: db.Mapped[int] = db.mapped_column(primary_key=True)
+    nombre: db.Mapped[str] = db.mapped_column(db.String(20), unique=True)
+    nivel: db.Mapped[int] = db.mapped_column(unique=True)
+    color: db.Mapped[str] = db.mapped_column(db.String(20))
+
+    def __repr__(self) -> str:
+        return f"<Prioridad {self.nombre}>"
+
+
+class Tarea(db.Model):
+    __tablename__ = "tarea"
+
+    id_tarea: db.Mapped[int] = db.mapped_column(primary_key=True)
+    titulo: db.Mapped[str] = db.mapped_column(db.String(200))
+    descripcion: db.Mapped[str | None] = db.mapped_column(db.Text)
+    id_prioridad: db.Mapped[int] = db.mapped_column(ForeignKey("prioridad.id_prioridad"))
+    id_estado: db.Mapped[int] = db.mapped_column(ForeignKey("estado_tarea.id_estado"))
+    # Área dueña de la tarea: la del responsable al momento de crearla.
+    id_departamento: db.Mapped[int] = db.mapped_column(ForeignKey("departamento.id_departamento"))
+    id_usuario_creador: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    # Las dos siguientes se usan en módulos posteriores (tareas compartidas
+    # y eventos); las declaramos para que el modelo refleje la tabla.
+    id_tarea_padre: db.Mapped[int | None] = db.mapped_column(ForeignKey("tarea.id_tarea"))
+    id_evento_origen: db.Mapped[int | None]
+    fecha_creacion: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
+    fecha_vencimiento: db.Mapped[datetime]
+    fecha_inicio: db.Mapped[datetime | None]
+    fecha_cierre: db.Mapped[datetime | None]
+    resultado: db.Mapped[str | None] = db.mapped_column(db.Text)
+    archivada: db.Mapped[bool] = db.mapped_column(default=False)
+    fecha_archivado: db.Mapped[datetime | None]
+
+    prioridad: db.Mapped["Prioridad"] = db.relationship(lazy="joined")
+    estado: db.Mapped["EstadoTarea"] = db.relationship(lazy="joined")
+    departamento: db.Mapped["Departamento"] = db.relationship()
+    creador: db.Mapped["Usuario"] = db.relationship(foreign_keys=[id_usuario_creador])
+
+    # La asignación VIGENTE (activa = 1). Una tarea tiene un solo responsable
+    # a la vez; las asignaciones anteriores quedan como historial con
+    # activa = 0. viewonly=True: esta relación es solo para leer; las
+    # asignaciones se crean y cierran en tarea_service.
+    asignacion_activa: db.Mapped["Asignacion | None"] = db.relationship(
+        primaryjoin=lambda: and_(Tarea.id_tarea == Asignacion.id_tarea,
+                                 Asignacion.activa.is_(True)),
+        viewonly=True, uselist=False)
+
+    # Listas ordenadas para la pantalla de detalle. order_by con lambda: las
+    # clases HistorialTarea y Comentario están definidas más abajo.
+    asignaciones: db.Mapped[list["Asignacion"]] = db.relationship(
+        order_by=lambda: Asignacion.id_asignacion, viewonly=True)
+    historial: db.Mapped[list["HistorialTarea"]] = db.relationship(
+        order_by=lambda: HistorialTarea.id_historial, viewonly=True)
+    comentarios: db.Mapped[list["Comentario"]] = db.relationship(
+        order_by=lambda: Comentario.id_comentario, viewonly=True)
+
+    @property
+    def responsable(self) -> "Usuario | None":
+        return self.asignacion_activa.usuario if self.asignacion_activa else None
+
+    @property
+    def vencida(self) -> bool:
+        """Pasó la fecha de vencimiento y la tarea todavía no terminó."""
+        return not self.estado.es_final and self.fecha_vencimiento < datetime.now()
+
+    def __repr__(self) -> str:
+        return f"<Tarea {self.id_tarea}: {self.titulo}>"
+
+
+class Asignacion(db.Model):
+    """Quién es (o fue) responsable de una tarea, y desde cuándo."""
+
+    __tablename__ = "asignacion"
+
+    id_asignacion: db.Mapped[int] = db.mapped_column(primary_key=True)
+    id_tarea: db.Mapped[int] = db.mapped_column(ForeignKey("tarea.id_tarea"))
+    id_usuario: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    id_usuario_asignador: db.Mapped[int | None] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    # En la base es un ENUM('manual','automatica','delegacion').
+    tipo: db.Mapped[str] = db.mapped_column(db.String(20), default="manual")
+    fecha_asignacion: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
+    fecha_fin: db.Mapped[datetime | None]
+    activa: db.Mapped[bool] = db.mapped_column(default=True)
+    horas_dedicadas: db.Mapped[float] = db.mapped_column(db.Numeric(6, 2), default=0)
+
+    usuario: db.Mapped["Usuario"] = db.relationship(foreign_keys=[id_usuario], lazy="joined")
+    asignador: db.Mapped["Usuario | None"] = db.relationship(foreign_keys=[id_usuario_asignador])
+
+
+class HistorialTarea(db.Model):
+    """Cada cambio de estado de una tarea, con quién lo hizo y cuándo (HU03)."""
+
+    __tablename__ = "historial_tarea"
+
+    id_historial: db.Mapped[int] = db.mapped_column(primary_key=True)
+    id_tarea: db.Mapped[int] = db.mapped_column(ForeignKey("tarea.id_tarea"))
+    id_usuario: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    # NULL en el primer registro: la tarea recién se crea, no tenía estado.
+    id_estado_anterior: db.Mapped[int | None] = db.mapped_column(ForeignKey("estado_tarea.id_estado"))
+    id_estado_nuevo: db.Mapped[int] = db.mapped_column(ForeignKey("estado_tarea.id_estado"))
+    descripcion_cambio: db.Mapped[str | None] = db.mapped_column(db.String(255))
+    fecha_cambio: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
+
+    usuario: db.Mapped["Usuario"] = db.relationship()
+    estado_anterior: db.Mapped["EstadoTarea | None"] = db.relationship(foreign_keys=[id_estado_anterior])
+    estado_nuevo: db.Mapped["EstadoTarea"] = db.relationship(foreign_keys=[id_estado_nuevo])
+
+
+class Comentario(db.Model):
+    """Comentario sobre una tarea (HU03: "agregar comentarios")."""
+
+    __tablename__ = "comentario"
+
+    id_comentario: db.Mapped[int] = db.mapped_column(primary_key=True)
+    id_tarea: db.Mapped[int] = db.mapped_column(ForeignKey("tarea.id_tarea"))
+    id_usuario: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    # En la base es ENUM('comentario','sugerencia','problema'). Por ahora
+    # usamos solo "comentario"; los otros tipos son del módulo de feedback.
+    tipo: db.Mapped[str] = db.mapped_column(db.String(20), default="comentario")
+    texto: db.Mapped[str] = db.mapped_column(db.String(1000))
+    fecha: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
+
+    usuario: db.Mapped["Usuario"] = db.relationship()

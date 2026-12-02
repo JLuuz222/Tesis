@@ -6,9 +6,9 @@ por área funcional (main, auth y, más adelante, tareas, reportes...), así
 cada módulo vive en su propio archivo.
 """
 from flask import Blueprint, render_template
-from flask_login import login_required
+from flask_login import current_user, login_required
 
-from app.business import roles
+from app.business import roles, tarea_service
 from app.business.estado_sistema_service import obtener_estado_base
 from app.presentation.decorators import rol_requerido
 
@@ -20,7 +20,8 @@ main_bp = Blueprint("main", __name__)
 @main_bp.route("/")
 @login_required   # Sin sesión iniciada, Flask-Login redirige a /login.
 def inicio():
-    return render_template("inicio.html")
+    return render_template("inicio.html",
+                           tareas_abiertas=tarea_service.contar_abiertas_de(current_user))
 
 
 # Página de diagnóstico: solo para administradores. Es la página de inicio

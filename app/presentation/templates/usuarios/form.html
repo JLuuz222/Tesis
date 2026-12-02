@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_formulario.html" import campo %}
+{% from "_formulario.html" import campo, casilla %}
 
 {% block title %}{{ 'Editar usuario' if usuario else 'Nuevo usuario' }} · Pintegral{% endblock %}
 
@@ -24,6 +24,7 @@
         {{ campo(form.fecha_ingreso, "col-md-3") }}
         {{ campo(form.telefono, "col-md-6") }}
         {{ campo(form.direccion, "col-12") }}
+        {{ casilla(form.gestiona_tareas) }}
     </div>
     <div class="d-flex gap-2">
         {{ form.enviar(class="btn btn-primary") }}
