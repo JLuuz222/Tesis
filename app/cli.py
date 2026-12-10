@@ -4,6 +4,7 @@ Comandos de consola propios del sistema.
 Se ejecutan desde la terminal, con el entorno virtual activo:
 
     flask --app run crear-admin
+    flask --app run restablecer-clave
 
 --app run le indica a Flask que la aplicación está en run.py.
 
@@ -98,3 +99,19 @@ def registrar_comandos(app: Flask) -> None:
             raise click.ClickException(str(error))
         click.echo(f"Listo: {usuario.nombre_completo} ({usuario.email}, legajo "
                    f"{usuario.numero_legajo}) ya puede iniciar sesión.")
+
+
+    @app.cli.command("restablecer-clave")
+    def restablecer_clave():
+        """Da una contraseña temporal a un usuario que olvidó la suya."""
+        email = click.prompt("Email del usuario")
+        try:
+            usuario, clave = auth_service.restablecer_clave_por_consola(email)
+        except ErrorDeValidacion as error:
+            raise click.ClickException(str(error))
+        except OperationalError as error:
+            raise click.ClickException(
+                "No se pudo conectar a MySQL. Revisá el .env y que el servicio esté "
+                f"corriendo.\nDetalle: {error.orig}")
+        click.echo(f"Contraseña temporal de {usuario.nombre_completo}: {clave}")
+        click.echo("Al entrar con ella, el sistema le va a pedir que elija una nueva.")

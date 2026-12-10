@@ -151,3 +151,31 @@ def crear_administrador(nombre: str, apellido: str, email: str, legajo: str,
     # algo falla antes de esta línea, no se guarda nada.
     db.session.commit()
     return usuario
+
+
+def restablecer_clave_por_consola(email: str) -> tuple[Usuario, str]:
+    """Contraseña temporal para cualquier usuario, desde la consola del servidor.
+
+    Es la salida para cuando alguien (por ejemplo, el único Administrador)
+    olvidó su contraseña y no hay otro usuario que pueda restablecérsela desde
+    la web. Solo la puede usar quien tiene acceso a la PC o al servidor donde
+    corre el sistema, igual que crear-admin.
+
+    No "recupera" la contraseña anterior: la base guarda solo su hash, que no
+    se puede revertir. Genera una temporal y obliga a cambiarla al entrar.
+    """
+    email = (email or "").strip().lower()
+    usuario = db.session.scalar(select(Usuario).where(Usuario.email == email))
+    if usuario is None:
+        raise ErrorDeValidacion(f"No hay ningún usuario con el email {email}.")
+    if not usuario.activo:
+        raise ErrorDeValidacion(f"{usuario.nombre_completo} está dado de baja.")
+    clave = validaciones_usuario.generar_clave_temporal(
+        usuario.nombre, usuario.apellido, usuario.numero_legajo)
+    usuario.password_hash = generar_hash(clave)
+    usuario.debe_cambiar_clave = True
+    auditoria_service.registrar("modificar", "usuario", id_usuario=usuario.id_usuario,
+                                id_entidad=usuario.id_usuario,
+                                detalle="Contraseña restablecida desde la consola")
+    db.session.commit()
+    return usuario, clave

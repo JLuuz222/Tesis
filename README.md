@@ -49,6 +49,15 @@ Requisitos: Python 3.13 y MySQL 8.4 con la base `tesis2026` creada con
    **En Git Bash** la contraseña oculta no se puede escribir: usar la terminal
    de VS Code, CMD o PowerShell, o anteponer `winpty`
    (`winpty flask --app run crear-admin`).
+
+   **¿Olvidaste una contraseña?** No se puede recuperar (la base guarda solo
+   su hash), pero se restablece desde la consola, con el entorno virtual activo:
+   ```
+   flask --app run restablecer-clave
+   ```
+   Pide el email, muestra una contraseña temporal y, al entrar con ella, el
+   sistema obliga a elegir una nueva. Sirve para cualquier usuario, incluido
+   el único Administrador.
 5. **Levantar el sistema.**
    ```
    python run.py
