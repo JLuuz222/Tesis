@@ -8,6 +8,7 @@ de estado con historial (HU03) y comentarios.
 Paso 1.3: vistas "Mis tareas" y "Tareas del área" con filtros y orden (HU04,
 HU19) y reasignación directa desde la lista.
 Paso 1.4: etiquetas en el alta, la modificación y los filtros (HU22).
+Paso 2.1: fecha de la última actualización de cada tarea (para el reporte).
 
 Igual que en usuario_service, cada función recibe el "actor" (current_user)
 para controlar permisos y dejarlo registrado. Los permisos están en
@@ -22,7 +23,7 @@ from sqlalchemy.orm import selectinload
 from app.business import (auditoria_service, estados_tarea, etiqueta_service, permisos, roles,
                           validaciones_usuario as v)
 from app.business.validaciones_usuario import ErrorDeValidacion
-from app.data.models import (Asignacion, Comentario, Departamento, EstadoTarea, Etiqueta,
+from app.data.models import (Asignacion, Auditoria, Comentario, Departamento, EstadoTarea, Etiqueta,
                              HistorialTarea, Prioridad, Tarea, Usuario)
 from app.extensions import db
 
@@ -186,6 +187,39 @@ def personas_del_area(id_departamento: int) -> list[Usuario]:
     return list(db.session.scalars(
         select(Usuario).where(Usuario.id_departamento == id_departamento)
         .order_by(Usuario.activo.desc(), Usuario.apellido, Usuario.nombre)))
+
+
+def ultimas_actualizaciones(tareas: list[Tarea]) -> dict[int, datetime]:
+    """Fecha y hora del último movimiento de cada tarea.
+
+    "Movimiento" es cualquier cosa que le pasó a la tarea: un cambio de
+    estado (historial_tarea), un comentario, una reasignación (asignacion) o
+    una modificación de sus datos (auditoria). Se toma la más reciente; si
+    no tuvo ninguno, su fecha de creación.
+
+    Se resuelve con cuatro consultas agrupadas (una por tabla) para TODAS las
+    tareas juntas, en vez de cuatro consultas por cada tarea.
+    """
+    ultima = {t.id_tarea: t.fecha_creacion for t in tareas}
+    if not ultima:
+        return ultima
+    ids = list(ultima)
+    fuentes = [
+        select(HistorialTarea.id_tarea, func.max(HistorialTarea.fecha_cambio))
+        .where(HistorialTarea.id_tarea.in_(ids)).group_by(HistorialTarea.id_tarea),
+        select(Comentario.id_tarea, func.max(Comentario.fecha))
+        .where(Comentario.id_tarea.in_(ids)).group_by(Comentario.id_tarea),
+        select(Asignacion.id_tarea, func.max(Asignacion.fecha_asignacion))
+        .where(Asignacion.id_tarea.in_(ids)).group_by(Asignacion.id_tarea),
+        select(Auditoria.id_entidad, func.max(Auditoria.fecha))
+        .where(Auditoria.entidad == "tarea", Auditoria.accion == "modificar",
+               Auditoria.id_entidad.in_(ids)).group_by(Auditoria.id_entidad),
+    ]
+    for consulta in fuentes:
+        for id_tarea, fecha in db.session.execute(consulta):
+            if fecha and fecha > ultima[id_tarea]:
+                ultima[id_tarea] = fecha
+    return ultima
 
 
 def contar_abiertas_de(usuario, solo_alta: bool = False) -> int:

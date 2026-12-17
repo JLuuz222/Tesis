@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Carga de trabajo · Pintegral{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-2">
+    <div>
+        <h1 class="h3 mb-1">Carga de trabajo · {{ area.nombre }}</h1>
+        <p class="text-muted mb-0">Tareas asignadas a cada persona del área. Se resalta a quien tiene más de
+           <strong>{{ max_abiertas }}</strong> tareas abiertas o más de <strong>{{ max_altas }}</strong> de prioridad alta.</p>
+    </div>
+    {# HU02 asistida: el jefe descarga la información y decide a quién asignar. #}
+    <div class="text-nowrap">
+        <a class="btn btn-success" href="{{ url_for('tareas.exportar', vista='area', area=area.id_departamento, formato='xlsx') }}">Descargar Excel</a>
+        <a class="btn btn-outline-success" href="{{ url_for('tareas.exportar', vista='area', area=area.id_departamento, formato='csv') }}">CSV</a>
+    </div>
+</div>
+
+{% if areas %}
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-auto">
+        <label class="form-label small mb-0">Área</label>
+        <select name="area" class="form-select form-select-sm">
+            {% for a in areas %}
+                <option value="{{ a.id_departamento }}" {% if a.id_departamento == area.id_departamento %}selected{% endif %}>{{ a.nombre }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Ver</button></div>
+</form>
+{% endif %}
+
+<div class="table-responsive">
+<table class="table bg-white align-middle">
+    <thead class="table-light">
+        <tr><th>Persona</th><th class="text-center">Pendientes</th><th class="text-center">En progreso</th>
+            <th class="text-center">Bloqueadas</th><th class="text-center">Abiertas</th>
+            <th class="text-center">Prioridad alta</th><th class="text-center">Vencidas</th>
+            <th class="text-center">Completadas<br><span class="fw-normal small">últimos {{ dias }} días</span></th></tr>
+    </thead>
+    <tbody>
+    {% for c in personas %}
+        {# HU20, criterio 2: quien supera un umbral se resalta en amarillo, con el motivo. #}
+        <tr class="{{ 'table-warning' if c.sobrecargada }}">
+            <td>
+                <a href="{{ url_for('tareas.lista', vista='area', area=area.id_departamento, responsable=c.usuario.id_usuario) }}">{{ c.usuario.apellido }}, {{ c.usuario.nombre }}</a>
+                {% if c.sobrecargada %}<div class="small text-danger">⚠ {{ c.motivos|join(' · ') }}</div>{% endif %}
+            </td>
+            <td class="text-center">{{ c.pendientes }}</td>
+            <td class="text-center">{{ c.en_progreso }}</td>
+            <td class="text-center">{{ c.bloqueadas }}</td>
+            <td class="text-center fw-bold">{{ c.abiertas }}</td>
+            <td class="text-center {{ 'text-danger fw-bold' if c.altas }}">{{ c.altas }}</td>
+            <td class="text-center {{ 'text-danger' if c.vencidas }}">{{ c.vencidas }}</td>
+            <td class="text-center text-muted">{{ c.completadas }}</td>
+        </tr>
+        {% if c.tareas_abiertas %}
+        {# HU20, criterio 3: reasignar desde esta misma vista. <details> se abre y
+           cierra con un clic, sin JavaScript. #}
+        <tr class="{{ 'table-warning' if c.sobrecargada }}">
+            <td colspan="8" class="pt-0">
+                <details>
+                    <summary class="small">Ver sus {{ c.abiertas }} tareas abiertas y reasignar</summary>
+                    <table class="table table-sm mb-0 mt-2">
+                        {% for t in c.tareas_abiertas %}
+                        <tr>
+                            <td><a href="{{ url_for('tareas.detalle', id_tarea=t.id_tarea) }}">#{{ t.id_tarea }} {{ t.titulo }}</a></td>
+                            <td><span class="badge text-bg-{{ t.prioridad.color|color_bootstrap }}">{{ t.prioridad.nombre }}</span></td>
+                            <td><span class="badge text-bg-{{ t.estado.color|color_bootstrap }}">{{ t.estado.nombre }}</span></td>
+                            <td class="small {{ 'text-danger' if t.vencida }}">Vence {{ t.fecha_vencimiento.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td>
+                                <form method="post" action="{{ url_for('tareas.reasignar', id_tarea=t.id_tarea) }}" class="d-flex gap-1">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="volver" value="{{ request.full_path }}">
+                                    <select name="id_responsable" class="form-select form-select-sm" aria-label="Nuevo responsable">
+                                        {% for u in candidatos %}
+                                            <option value="{{ u.id_usuario }}" {% if u.id_usuario == c.usuario.id_usuario %}selected{% endif %}>{{ u.apellido }}, {{ u.nombre }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-primary">Reasignar</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </details>
+            </td>
+        </tr>
+        {% endif %}
+    {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">El área no tiene personas activas.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<p class="small text-muted">Los umbrales se configuran en la tabla <code>parametro</code>
+   (<code>umbral_tareas_abiertas</code> y <code>umbral_tareas_alta</code>).</p>
+{% endblock %}

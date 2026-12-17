@@ -76,6 +76,7 @@ Una base nueva creada con el `der_v3.sql` actual no los necesita.
 | `001_legajo_y_dominios_email.sql` | Legajo de 5 dígitos con ceros (`CHAR(5)`) y dominios de email permitidos |
 | `002_cambio_de_clave_obligatorio.sql` | Columna `debe_cambiar_clave`, para las contraseñas temporales |
 | `003_permiso_gestion_de_tareas.sql` | Columna `gestiona_tareas`, el permiso para gestionar las tareas del área |
+| `004_umbral_tareas_alta.sql` | Parámetro `umbral_tareas_alta` para la vista de carga de trabajo (solo datos) |
 
 **Después de cada `git pull`, revisar esta carpeta** y ejecutar los scripts
 nuevos: si falta uno, la aplicación falla con errores difíciles de relacionar
@@ -153,3 +154,25 @@ contraseña antes de usar cualquier otra página. Lo mismo pasa con
 
 Las bajas de usuarios y áreas son lógicas (`activo = 0`): no se borran, para
 no perder su historial.
+
+## Carga de trabajo y reportes (Módulo 2)
+
+- **Carga de trabajo (HU20):** menú **Carga de trabajo**, para quienes
+  gestionan tareas. Una fila por persona del área con sus tareas pendientes,
+  en progreso, bloqueadas, de prioridad alta, vencidas y completadas en los
+  últimos 30 días. Se resalta a quien supera los umbrales de la tabla
+  `parametro` (`umbral_tareas_abiertas` y `umbral_tareas_alta`). Desde ahí se
+  despliegan las tareas de cada persona y se reasignan.
+- **Exportar (Excel o CSV):** botones **Descargar Excel** y **CSV** en la
+  lista de tareas y en la carga de trabajo. Una fila por tarea: responsable,
+  tarea, prioridad, estado, fecha de la última actualización (cambio de
+  estado, modificación, reasignación o comentario), fecha de creación,
+  vencimiento y área. Respeta los filtros de la pantalla. Cada descarga queda
+  registrada en `reporte_generado` y en la auditoría.
+- **Asignación asistida (HU02):** al crear o modificar una tarea, el
+  desplegable de responsables muestra la carga de cada persona (por ejemplo,
+  "Pérez, Juan — 4 abiertas (2 altas) ⚠"), con enlaces a la carga de trabajo
+  y al Excel. El sistema no elige por el jefe: le da la información para
+  decidir (cambio propuesto por el equipo a la HU02 original).
+- Necesita la librería `openpyxl`: después del `git pull`, correr
+  `pip install -r requirements.txt`.

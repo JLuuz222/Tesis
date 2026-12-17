@@ -15,6 +15,7 @@ Paso 0.2: Departamento, Puesto, Usuario, Auditoria y Parametro.
 Paso 1.1: EstadoTarea, Prioridad, Tarea, Asignacion e HistorialTarea.
 Paso 1.2: Comentario.
 Paso 1.4: Etiqueta (y la tabla intermedia tarea_etiqueta).
+Paso 2.1: ReporteGenerado.
 """
 from datetime import date, datetime
 
@@ -359,3 +360,21 @@ class Comentario(db.Model):
     fecha: db.Mapped[datetime] = db.mapped_column(server_default=func.now())
 
     usuario: db.Mapped["Usuario"] = db.relationship()
+
+
+# --- Módulo 2: reportes -------------------------------------------------------------
+
+class ReporteGenerado(db.Model):
+    """Registro de cada reporte que se genera o exporta: cuál, en qué formato,
+    con qué filtros, quién y cuándo."""
+
+    __tablename__ = "reporte_generado"
+
+    id_reporte: db.Mapped[int] = db.mapped_column(primary_key=True)
+    codigo_reporte: db.Mapped[str] = db.mapped_column(db.String(10))
+    id_usuario: db.Mapped[int] = db.mapped_column(ForeignKey("usuario.id_usuario"))
+    # En la base es ENUM('pantalla','pdf','xlsx','csv').
+    formato: db.Mapped[str] = db.mapped_column(db.String(10))
+    # Columna JSON: SQLAlchemy convierte el diccionario de Python a JSON y al revés.
+    parametros: db.Mapped[dict | None] = db.mapped_column(db.JSON)
+    fecha_generacion: db.Mapped[datetime] = db.mapped_column(server_default=func.now())

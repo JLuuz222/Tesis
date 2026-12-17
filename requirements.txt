@@ -12,6 +12,7 @@
 #                       y bloquea páginas a quien no entró.          (paso 0.2)
 # Flask-WTF          -> formularios con validación y protección CSRF.  (paso 0.2)
 # email-validator    -> lo usa Flask-WTF para validar direcciones de email.
+# openpyxl           -> genera los archivos Excel (.xlsx) de los reportes.  (paso 2.1)
 Flask==3.1.*
 Flask-SQLAlchemy==3.1.*
 PyMySQL==1.1.*
@@ -20,3 +21,4 @@ python-dotenv==1.*
 Flask-Login==0.6.*
 Flask-WTF==1.2.*
 email-validator==2.*
+openpyxl==3.1.*

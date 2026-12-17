@@ -96,6 +96,13 @@
         <button class="btn btn-sm btn-outline-secondary">Filtrar</button>
         <a class="btn btn-sm btn-link" href="{{ url_for('tareas.lista', vista=filtro.vista) }}">Limpiar</a>
     </div>
+    {% if permisos.puede_crear_tareas(current_user) %}
+    {# Descarga exactamente lo que se ve: mismos filtros, en Excel o CSV. #}
+    <div class="col-auto ms-auto">
+        <a class="btn btn-sm btn-success" href="{{ url_for('tareas.exportar', formato='xlsx', **request.args) }}">Descargar Excel</a>
+        <a class="btn btn-sm btn-outline-success" href="{{ url_for('tareas.exportar', formato='csv', **request.args) }}">CSV</a>
+    </div>
+    {% endif %}
 </form>
 
 {% if filtro.vista == 'area' and not permisos.puede_crear_tareas(current_user) %}

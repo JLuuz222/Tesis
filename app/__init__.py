@@ -39,6 +39,7 @@ def create_app(config_class: type = Config) -> Flask:
     # Registramos los blueprints (grupos de rutas) de la capa de presentación.
     from app.presentation.routes.areas import areas_bp
     from app.presentation.routes.auth import auth_bp
+    from app.presentation.routes.carga import carga_bp
     from app.presentation.routes.errores import errores_bp
     from app.presentation.routes.etiquetas import etiquetas_bp
     from app.presentation.routes.main import main_bp
@@ -51,6 +52,7 @@ def create_app(config_class: type = Config) -> Flask:
     app.register_blueprint(areas_bp)
     app.register_blueprint(tareas_bp)
     app.register_blueprint(etiquetas_bp)
+    app.register_blueprint(carga_bp)
 
     # Hace disponibles las constantes de roles en todas las plantillas:
     # {% if current_user.tiene_rol(roles.ADMINISTRADOR) %}

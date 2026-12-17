@@ -537,6 +537,7 @@ INSERT INTO parametro (clave, valor, descripcion) VALUES
     ('dias_para_archivar',      '7',   'HU17: días desde que se completa hasta archivarla'),
     ('anios_retencion',         '2',   'Módulo 7: años que se conservan las tareas archivadas'),
     ('umbral_tareas_abiertas',  '10',  'HU20: tareas abiertas a partir de las cuales se marca sobrecarga'),
+    ('umbral_tareas_alta',      '3',   'HU20: tareas abiertas de prioridad alta a partir de las cuales se marca sobrecarga'),
     ('horas_sin_actualizar',    '48',  'HU13: horas sin cambios para alertar una tarea crítica'),
     ('tamanio_max_archivo_mb',  '10',  'HU18: tamaño máximo de un adjunto'),
     ('dominios_email_permitidos',

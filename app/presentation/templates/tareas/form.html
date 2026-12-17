@@ -23,6 +23,13 @@
         {{ campo(form.id_responsable, "col-md-5") }}
         {{ campo(form.id_prioridad, "col-md-3") }}
         {{ campo(form.fecha_vencimiento, "col-md-4") }}
+        {# HU02 asistida: el detalle completo de la carga, a un clic (se abre en otra pestaña
+           para no perder lo que ya se cargó en el formulario). #}
+        <div class="col-12 mb-3 small">
+            ¿A quién conviene asignarla?
+            <a href="{{ url_for('carga.resumen', area=tarea.id_departamento if tarea else None) }}" target="_blank">Ver la carga de trabajo del área</a>
+            · <a href="{{ url_for('tareas.exportar', vista='area', formato='xlsx', area=tarea.id_departamento if tarea else None) }}">Descargar Excel de tareas</a>
+        </div>
         {{ casillas(form.ids_etiquetas, color_de=form.colores_etiqueta) }}
     </div>
     <div class="d-flex gap-2">
